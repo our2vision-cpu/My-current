@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>مولّد ملفات الليزر</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12304a">
+<meta name="claude:search" content="أداة ويب تُثبَّت كتطبيق: تحوّل قائمة أرقام (عدادات، محطات، كبائن) إلى ملفات DXF لقطع الليزر وملفات Excel مطابقة، كل شيت بعدد محدد من المربعات.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ليزر">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--ink:#12212e;--mut:#5d6b78;--line:#d5dce2;--acc:#12304a;--hi:#1f7ae0;--ok:#157347}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1a24;--card:#142634;--ink:#e8eef3;--mut:#93a4b3;--line:#27404f;--acc:#3da5ff;--hi:#3da5ff;--ok:#5fd08f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:8px 0 2px}
+.sub{color:var(--mut);margin:0 0 14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+label{display:block;font-weight:600;margin-bottom:6px}
+input[type=text],textarea{width:100%;font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;padding:10px}
+textarea{min-height:200px;direction:ltr;text-align:left;font-family:ui-monospace,Consolas,monospace}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--hi);outline-offset:1px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seg button{min-height:44px;border:1px solid var(--line);background:transparent;color:inherit;border-radius:8px;font:inherit;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+@media (prefers-color-scheme:dark){.seg button[aria-pressed=true]{color:#06121b}}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.btn{min-height:44px;padding:0 16px;border:1px solid var(--line);background:transparent;color:inherit;border-radius:8px;font:inherit;cursor:pointer}
+.btn.main{background:var(--acc);color:#fff;border-color:var(--acc);width:100%;font-weight:700}
+@media (prefers-color-scheme:dark){.btn.main{color:#06121b}}
+.btn:disabled{opacity:.5}
+.info,.count{color:var(--mut);font-size:.92rem;margin:6px 0 0}
+.count b{color:var(--ink)}
+#res .item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+#res .item small{color:var(--mut);direction:ltr;display:block}
+#res .item:first-of-type{border-top:0}
+.ok{color:var(--ok);font-weight:600}
+#inst{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>مولّد ملفات الليزر</h1>
+<p class="sub">أرقام ← ملفات DXF للقطع + Excel مطابق، لكل شيت.</p>
+
+<button class="btn" id="inst" type="button">تثبيت التطبيق</button>
+<p class="info" id="iosHint" hidden>للتثبيت على الآيفون: زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</p>
+
+<section>
+  <label for="city">اسم المدينة</label>
+  <input type="text" id="city" value="أملج" autocomplete="off">
+  <label style="margin-top:12px">النوع</label>
+  <div class="seg" id="seg"></div>
+  <p class="info" id="info"></p>
+</section>
+
+<section>
+  <label for="nums">الأرقام</label>
+  <textarea id="nums" placeholder="رقم في كل سطر، أو افصل بمسافة / Tab / فاصلة"></textarea>
+  <p class="count" id="count"></p>
+  <div class="row">
+    <button class="btn" id="imp" type="button">استيراد من Excel</button>
+    <label style="margin:0;font-weight:400"><input type="checkbox" id="skip"> الصف الأول عنوان</label>
+    <button class="btn" id="clr" type="button">مسح</button>
+    <input type="file" id="file" accept=".xlsx,.xlsm" hidden>
+  </div>
+</section>
+
+<button class="btn main" id="go" type="button">إنشاء الملفات</button>
+<p class="info" id="st" role="status"></p>
+
+<section id="resBox" hidden>
+  <div id="res"></div>
+  <div class="row"><button class="btn main" id="zip" type="button">تحميل الكل (ZIP)</button></div>
+</section>
+</main>
+
+<script src="lib/opentype.min.js"></script>
+<script src="lib/exceljs.min.js"></script>
+<script src="lib/jszip.min.js"></script>
+<script>
+// ─── إعدادات الأنواع (مساحة العمل 1200×600 ملم) ───
+const TYPES={
+ "عدادات":{c:9,r:19,w:1200/9,h:600/19,mx:10,my:5,mn:3,mxf:18},
+ "محطات":{c:6,r:10,w:200,h:60,mx:18,my:10,mn:4,mxf:30},
+ "كبائن":{c:6,r:7,w:200,h:80,mx:15,my:12,mn:5,mxf:40}};
+const PREFIX=["RMU","R","AH"];
+const $=id=>document.getElementById(id);
+let type="عدادات",font=null,capH=1,files=[];
+
+// ─── قراءة الأرقام ───
+function tok(s){const t=s.split(/\s+/).filter(Boolean),o=[];
+ for(let i=0;i<t.length;i++){
+  if(PREFIX.includes(t[i].toUpperCase())&&i+1<t.length&&!PREFIX.includes(t[i+1].toUpperCase())){o.push(t[i]+" "+t[i+1]);i++}
+  else o.push(t[i])}
+ return o}
+function parse(text){const o=[];
+ for(const line of text.replace(/\r/g,"\n").split("\n"))
+  for(const c of line.split(/[\t,;،]+/)){const s=c.trim();if(s)o.push(...tok(s))}
+ return o}
+async function readXlsx(file,skip){
+ const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());
+ const o=[];
+ wb.worksheets[0].eachRow((row,rn)=>{ if(skip&&rn===1)return;
+  row.eachCell({includeEmpty:false},cell=>{let v=cell.value;
+   if(v&&typeof v==="object")v=v.result??v.text??(v.richText?v.richText.map(t=>t.text).join(""):"");
+   const s=String(v??"").trim();
+   if(!s||s==="الرقم"||/مدينة|العدد الكلي|الإجمالي|✔/.test(s))return;
+   o.push(...tok(s))})});
+ return o}
+
+// ─── الخط → مسارات مفرغة ───
+function contours(text){
+ const p=font.getPath(text,0,0,font.unitsPerEm,{kerning:true}),out=[];let cur=[],lx=0,ly=0;
+ for(const c of p.commands){
+  if(c.type==="M"){if(cur.length)out.push(cur);cur=[[c.x,-c.y]];lx=c.x;ly=c.y}
+  else if(c.type==="L"){cur.push([c.x,-c.y]);lx=c.x;ly=c.y}
+  else if(c.type==="Q"){for(let i=1;i<=8;i++){const t=i/8,u=1-t;
+    cur.push([u*u*lx+2*u*t*c.x1+t*t*c.x,-(u*u*ly+2*u*t*c.y1+t*t*c.y)])}lx=c.x;ly=c.y}
+  else if(c.type==="C"){for(let i=1;i<=12;i++){const t=i/12,u=1-t;
+    cur.push([u*u*u*lx+3*u*u*t*c.x1+3*u*t*t*c.x2+t*t*t*c.x,-(u*u*u*ly+3*u*u*t*c.y1+3*u*t*t*c.y2+t*t*t*c.y)])}lx=c.x;ly=c.y}
+  else if(c.type==="Z"){if(cur.length)out.push(cur);cur=[]}}
+ if(cur.length)out.push(cur);return out}
+function place(text,g,cx,cy){
+ const cs=contours(text),k=1/capH;let x0=1e9,x1=-1e9,u=0,d=0;
+ for(const q of cs)for(const[x,y]of q){x0=Math.min(x0,x*k);x1=Math.max(x1,x*k);u=Math.max(u,y*k-.5);d=Math.max(d,.5-y*k)}
+ if(!cs.length)return[];
+ let s=Math.min((g.w-2*g.mx)/Math.max(x1-x0,1e-6),(g.h-2*g.my)/(2*Math.max(u,d,1e-6)));
+ s=Math.max(g.mn,Math.min(s,g.mxf));const m=(x0+x1)/2;
+ return cs.map(q=>q.map(([x,y])=>[cx+(x*k-m)*s,cy+(y*k-.5)*s]))}
+
+// ─── DXF (R12 متوافق مع LaserCad) ───
+function makeDxf(nums,g){
+ const rows=Math.ceil(nums.length/g.c),E=[];
+ const poly=(L,pts)=>{E.push(`0\nPOLYLINE\n8\n${L}\n66\n1\n70\n1`);
+  for(const[x,y]of pts)E.push(`0\nVERTEX\n8\n${L}\n10\n${x.toFixed(4)}\n20\n${y.toFixed(4)}`);
+  E.push(`0\nSEQEND\n8\n${L}`)};
+ nums.forEach((t,i)=>{const r=Math.floor(i/g.c),c=i%g.c,x=c*g.w,y=(rows-1-r)*g.h;
+  poly("GRID",[[x,y],[x+g.w,y],[x+g.w,y+g.h],[x,y+g.h]]);
+  place(t,g,x+g.w/2,y+g.h/2).forEach(q=>poly("TEXT",q))});
+ const lay=(n,c)=>`0\nLAYER\n2\n${n}\n70\n0\n62\n${c}\n6\nCONTINUOUS`;
+ return `0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n`+
+ `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0.0\n0\nENDTAB\n`+
+ `0\nTABLE\n2\nLAYER\n70\n2\n${lay("GRID",7)}\n${lay("TEXT",5)}\n0\nENDTAB\n0\nENDSEC\n`+
+ `0\nSECTION\n2\nENTITIES\n${E.join("\n")}\n0\nENDSEC\n0\nEOF\n`}
+
+// ─── Excel (نفس التنسيق السابق) ───
+async function makeXlsx(nums,city,tp,n){
+ const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(city.slice(0,31)||"Sheet1",{views:[{rightToLeft:true,state:"frozen",ySplit:3}]});
+ ws.getColumn(1).width=30;
+ const med={style:"medium",color:{argb:"FF1F497D"}},thin={style:"thin",color:{argb:"FFBFBFBF"}};
+ const put=(r,v,sz,b,fc,bg,bd,h)=>{const c=ws.getCell(r,1);c.value=v;
+  c.font={name:"Arial",size:sz,bold:b,color:{argb:"FF"+fc}};
+  c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF"+bg}};
+  c.alignment={horizontal:"center",vertical:"middle"};
+  c.border={top:bd,bottom:bd,left:bd,right:bd};ws.getRow(r).height=h};
+ put(1,`مدينة ${city} - ${tp} - شيت ${n}`,16,true,"FFFFFF","1F497D",med,44);
+ put(2,`العدد الكلي: ${nums.length} رقم`,12,true,"1F497D","DCE6F1",med,30);
+ put(3,"الرقم",12,true,"FFFFFF","2E74B5",med,26);
+ nums.forEach((t,i)=>put(i+4,t,11,false,"1A1A2E",i%2?"FFFFFF":"F0F5FF",thin,22));
+ put(nums.length+4,`✔ الإجمالي: ${nums.length} رقم`,11,true,"FFFFFF","1F497D",med,28);
+ return wb.xlsx.writeBuffer()}
+
+// ─── الواجهة ───
+function save(name,data,mime){const a=document.createElement("a"),u=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:mime}));
+ a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+function refresh(){const g=TYPES[type],n=parse($("nums").value).length,cap=g.c*g.r;
+ $("info").textContent=`${type}: شبكة ${g.c}×${g.r} = ${cap} رقم في الشيت، المربع ${g.w.toFixed(1)}×${g.h.toFixed(1)} ملم`;
+ $("count").innerHTML=`عدد الأرقام: <b>${n}</b> — عدد الشيتات: <b>${Math.ceil(n/cap)}</b>`}
+for(const t of Object.keys(TYPES)){const b=document.createElement("button");b.type="button";b.textContent=t;
+ b.setAttribute("aria-pressed",t===type);b.onclick=()=>{type=t;[...$("seg").children].forEach(x=>x.setAttribute("aria-pressed",x===b));refresh()};
+ $("seg").appendChild(b)}
+$("nums").addEventListener("input",refresh);
+$("clr").onclick=()=>{$("nums").value="";refresh()};
+$("imp").onclick=()=>$("file").click();
+$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ try{const o=await readXlsx(f,$("skip").checked);
+  if(!o.length){$("st").textContent="لم أجد أرقاماً في الملف.";return}
+  $("nums").value=($("nums").value.trim()?$("nums").value.trim()+"\n":"")+o.join("\n");refresh();
+  $("st").textContent=`تم استيراد ${o.length} رقم.`}
+ catch(err){$("st").textContent="تعذّر قراءة الملف: "+err.message}
+ e.target.value=""};
+
+$("go").onclick=async()=>{
+ const nums=parse($("nums").value),city=$("city").value.trim();
+ if(!nums.length){$("st").textContent="أدخل الأرقام أولاً.";return}
+ if(!city){$("st").textContent="اكتب اسم المدينة.";return}
+ $("go").disabled=true;files=[];$("res").innerHTML="";
+ const g=TYPES[type],cap=g.c*g.r,safe=city.replace(/[\\/:*?"<>|]+/g,"_"),total=Math.ceil(nums.length/cap);
+ try{
+  if(!font){const buf=await (await fetch("font.ttf")).arrayBuffer();font=opentype.parse(buf);
+   capH=font.charToGlyph("H").getBoundingBox().y2}
+  for(let i=0;i<total;i++){
+   $("st").textContent=`جاري إنشاء الشيت ${i+1} من ${total}...`;await new Promise(r=>setTimeout(r,0));
+   const chunk=nums.slice(i*cap,(i+1)*cap),base=`${safe}_${type}_شيت${i+1}`;
+   files.push({name:base+".dxf",data:makeDxf(chunk,g),mime:"application/dxf",n:i+1,chunk});
+   files.push({name:base+".xlsx",data:await makeXlsx(chunk,city,type,i+1),mime:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",n:i+1,chunk})}
+  for(let i=0;i<total;i++){const[d,x]=files.slice(i*2,i*2+2),ch=d.chunk,div=document.createElement("div");
+   div.className="item";div.innerHTML=`<div>شيت ${i+1} — ${ch.length} رقم<small>${ch[0]} → ${ch[ch.length-1]}</small></div><div class="row" style="margin:0"></div>`;
+   for(const f of[d,x]){const b=document.createElement("button");b.className="btn";b.type="button";b.textContent=f.name.endsWith("dxf")?"DXF":"Excel";
+    b.onclick=()=>save(f.name,f.data,f.mime);div.lastChild.appendChild(b)}
+   $("res").appendChild(div)}
+  $("resBox").hidden=false;$("st").innerHTML=`<span class="ok">تم إنشاء ${files.length} ملف (${total} شيت).</span>`;
+  $("zip").onclick=async()=>{const z=new JSZip(),f=z.folder(`${safe}_${type}`);
+   files.forEach(x=>f.file(x.name,x.data));save(`${safe}_${type}.zip`,await z.generateAsync({type:"blob"}))}
+ }catch(err){$("st").textContent="حدث خطأ: "+err.message}
+ $("go").disabled=false};
+
+// ─── التثبيت ───
+let dp=null;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();dp=e;$("inst").style.display="block"});
+$("inst").onclick=async()=>{if(!dp)return;dp.prompt();await dp.userChoice;dp=null;$("inst").style.display="none"};
+if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!navigator.standalone)$("iosHint").hidden=false;
+if("serviceWorker"in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))navigator.serviceWorker.register("sw.js");
+refresh();
+</script>
+</body>
+</html>
